@@ -1,0 +1,659 @@
+
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EVERREALM — The Living Kingdom</title>
+
+<style>
+* { box-sizing:border-box; }
+body {
+  margin:0;
+  overflow:hidden;
+  font-family:Arial,sans-serif;
+  background:#101a19;
+  color:#f4f1e8;
+}
+#game { position:fixed; inset:0; }
+canvas { display:block; }
+
+.panel {
+  background:rgba(18,29,27,.88);
+  border:1px solid rgba(208,190,133,.25);
+  border-radius:12px;
+  backdrop-filter:blur(12px);
+  padding:14px;
+}
+#top {
+  position:absolute; top:14px; left:14px; right:14px;
+  display:flex; justify-content:space-between;
+  align-items:center; gap:12px; pointer-events:none;
+}
+#top > * { pointer-events:auto; }
+.logo { font-family:Georgia,serif; color:#e7ca83; }
+.resources { display:flex; gap:9px; flex-wrap:wrap; }
+.resource { min-width:85px; font-size:13px; }
+.resource b { display:block; font-size:17px; margin-top:5px; }
+#left {
+  position:absolute; top:90px; left:14px;
+  width:210px; max-height:65vh; overflow:auto;
+}
+#right {
+  position:absolute; top:90px; right:14px;
+  width:225px;
+}
+h3 { margin:0 0 12px; font-family:Georgia,serif; color:#e7ca83; }
+.build {
+  width:100%; text-align:left; margin:5px 0;
+  border:1px solid #536257; background:#263b32;
+  color:white; padding:11px; border-radius:8px;
+  cursor:pointer;
+}
+.build:hover { background:#385743; }
+.build.active { border-color:#e7ca83; background:#46553b; }
+.build small { display:block; color:#c1cbbd; margin-top:5px; }
+button:disabled { opacity:.4; cursor:not-allowed; }
+#collect {
+  width:100%; padding:13px; border:0;
+  background:#c49a50; color:#201b12;
+  font-weight:bold; border-radius:8px;
+  cursor:pointer; margin-bottom:10px;
+}
+#collect:hover { background:#e4bd70; }
+#hint {
+  position:absolute; bottom:18px; left:50%;
+  transform:translateX(-50%);
+  text-align:center; font-size:12px;
+  color:#e9e2cd; white-space:nowrap;
+}
+#status { font-size:12px; color:#aab8a7; margin-top:10px; }
+#reset {
+  background:transparent; color:#b9b9ae;
+  border:1px solid #56605a; padding:7px;
+  border-radius:6px; cursor:pointer;
+}
+@media(max-width:650px) {
+  #top { align-items:flex-start; flex-direction:column; }
+  .resources { gap:5px; }
+  .resource { min-width:65px; font-size:11px; }
+  .resource b { font-size:14px; }
+  #left { top:130px; width:155px; padding:9px; }
+  #right { top:130px; width:165px; padding:9px; }
+  .build { font-size:11px; padding:8px; }
+  #hint { bottom:8px; font-size:10px; }
+}
+</style>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+
+<body>
+<div id="game"></div>
+
+<div id="top">
+  <div class="panel">
+    <h2 class="logo" style="margin:0">EVERREALM</h2>
+    <small>THE LIVING KINGDOM</small>
+  </div>
+  <div class="panel resources">
+    <div class="resource">🪙 Ouro<b id="gold">100</b></div>
+    <div class="resource">🪵 Madeira<b id="wood">30</b></div>
+    <div class="resource">🪨 Pedra<b id="stone">20</b></div>
+    <div class="resource">✨ Essência<b id="essence">0</b></div>
+  </div>
+</div>
+
+<div id="left" class="panel">
+  <h3>Construções</h3>
+  <button class="build active" data-type="house">
+    🏡 Casa
+    <small>50 ouro · 10 madeira</small>
+  </button>
+  <button class="build" data-type="mill">
+    🪵 Serraria
+    <small>40 ouro · 15 madeira</small>
+  </button>
+  <button class="build" data-type="mine">
+    ⛏️ Pedreira
+    <small>50 ouro · 10 madeira</small>
+  </button>
+  <button class="build" data-type="tower">
+    🔮 Torre mágica
+    <small>100 ouro · 20 madeira · 20 pedra</small>
+  </button>
+  <div id="status">Escolhe um edifício e clica no terreno.</div>
+</div>
+
+<div id="right" class="panel">
+  <h3>O teu reino</h3>
+  <button id="collect">+ Recolher 5 ouro</button>
+  <div style="font-size:13px;line-height:2">
+    Edifícios: <b id="count">0</b><br>
+    População: <b id="population">0</b><br>
+    Ouro/s: <b id="goldRate">0</b><br>
+    Madeira/s: <b id="woodRate">0</b><br>
+    Pedra/s: <b id="stoneRate">0</b><br>
+    Essência/s: <b id="essenceRate">0</b>
+  </div>
+  <hr style="border-color:#526056">
+  <div style="font-size:11px;color:#aab8a7">
+    O reino continua a produzir enquanto estiveres ausente.
+  </div>
+  <div style="margin-top:12px">
+    <button id="reset">Recomeçar jogo</button>
+  </div>
+</div>
+
+<div id="hint">🖱️ Arrasta para rodar · Roda do rato para zoom · Clica no terreno para construir</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+// --------------------------------
+// CONFIGURAÇÃO
+// --------------------------------
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#a9c8c0');
+scene.fog = new THREE.Fog('#a9c8c0', 65, 145);
+
+const camera = new THREE.PerspectiveCamera(
+  48, innerWidth / innerHeight, 0.1, 300
+);
+camera.position.set(24, 23, 24);
+
+const renderer = new THREE.WebGLRenderer({ antialias:true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+document.getElementById('game').appendChild(renderer.domElement);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 0, 0);
+controls.enableDamping = true;
+controls.minDistance = 9;
+controls.maxDistance = 65;
+controls.maxPolarAngle = Math.PI / 2.05;
+
+scene.add(new THREE.HemisphereLight(0xe4f5ff, 0x52603b, 2));
+
+const sun = new THREE.DirectionalLight(0xffedce, 3);
+sun.position.set(-25, 40, 20);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048,2048);
+scene.add(sun);
+
+// --------------------------------
+// TERRENO
+// --------------------------------
+
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(110,110),
+  new THREE.MeshStandardMaterial({
+    color:0x71965b,
+    roughness:1
+  })
+);
+ground.rotation.x = -Math.PI/2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+const groundObjects = [ground];
+
+function addTree(x,z,scale=1) {
+  const tree = new THREE.Group();
+
+  const trunk = new THREE.Mesh(
+    new THREE.CylinderGeometry(.13,.2,1.3,7),
+    new THREE.MeshStandardMaterial({color:0x795138})
+  );
+  trunk.position.y=.65;
+
+  const leaves = new THREE.Mesh(
+    new THREE.ConeGeometry(.85,2.1,7),
+    new THREE.MeshStandardMaterial({color:0x426b43})
+  );
+  leaves.position.y=2;
+
+  tree.add(trunk,leaves);
+  tree.position.set(x,0,z);
+  tree.scale.setScalar(scale);
+  tree.traverse(o => {
+    if(o.isMesh) o.castShadow=true;
+  });
+  scene.add(tree);
+}
+
+// Border vegetation
+for(let i=0;i<65;i++) {
+  const angle=Math.random()*Math.PI*2;
+  const radius=25+Math.random()*18;
+  addTree(Math.cos(angle)*radius,Math.sin(angle)*radius,.7+Math.random()*.7);
+}
+
+// Distant mountains
+for(let i=0;i<16;i++) {
+  const angle=(i/16)*Math.PI*2;
+  const radius=55;
+  const mountain=new THREE.Mesh(
+    new THREE.ConeGeometry(5+Math.random()*5,12+Math.random()*12,7),
+    new THREE.MeshStandardMaterial({color:0x788c83})
+  );
+  mountain.position.set(
+    Math.cos(angle)*radius,
+    6,
+    Math.sin(angle)*radius
+  );
+  mountain.castShadow=true;
+  scene.add(mountain);
+}
+
+// --------------------------------
+// ECONOMIA
+// --------------------------------
+
+const definitions = {
+  house:{
+    name:'Casa',
+    cost:{gold:50,wood:10,stone:0},
+    rate:{gold:1},
+    population:2
+  },
+  mill:{
+    name:'Serraria',
+    cost:{gold:40,wood:15,stone:0},
+    rate:{wood:1}
+  },
+  mine:{
+    name:'Pedreira',
+    cost:{gold:50,wood:10,stone:0},
+    rate:{stone:.7}
+  },
+  tower:{
+    name:'Torre mágica',
+    cost:{gold:100,wood:20,stone:20},
+    rate:{essence:.25}
+  }
+};
+
+let resources = {
+  gold:100,
+  wood:30,
+  stone:20,
+  essence:0
+};
+
+let buildings=[];
+let selected='house';
+let lastSave=Date.now();
+
+// --------------------------------
+// MODELOS 3D
+// --------------------------------
+
+const materials = {
+  wood:new THREE.MeshStandardMaterial({color:0x95623c}),
+  roof:new THREE.MeshStandardMaterial({color:0x80483e}),
+  stone:new THREE.MeshStandardMaterial({color:0x999c91}),
+  gold:new THREE.MeshStandardMaterial({color:0xd9ad50}),
+  magic:new THREE.MeshStandardMaterial({
+    color:0x9b65d8,
+    emissive:0x572caa,
+    emissiveIntensity:1.5
+  })
+};
+
+function makeBuilding(type,x,z) {
+  const group=new THREE.Group();
+
+  if(type==='house') {
+    const base=new THREE.Mesh(
+      new THREE.BoxGeometry(2.2,1.6,2),
+      materials.wood
+    );
+    base.position.y=.8;
+    group.add(base);
+
+    const roof=new THREE.Mesh(
+      new THREE.ConeGeometry(1.8,1.5,4),
+      materials.roof
+    );
+    roof.position.y=2.25;
+    roof.rotation.y=Math.PI/4;
+    group.add(roof);
+  }
+
+  if(type==='mill') {
+    const base=new THREE.Mesh(
+      new THREE.BoxGeometry(2.8,1.6,2.5),
+      materials.wood
+    );
+    base.position.y=.8;
+    group.add(base);
+
+    const roof=new THREE.Mesh(
+      new THREE.ConeGeometry(2,1.2,4),
+      materials.roof
+    );
+    roof.position.y=2.2;
+    roof.rotation.y=Math.PI/4;
+    group.add(roof);
+
+    const chimney=new THREE.Mesh(
+      new THREE.CylinderGeometry(.18,.22,1,8),
+      materials.stone
+    );
+    chimney.position.set(.7,2.3,.4);
+    group.add(chimney);
+  }
+
+  if(type==='mine') {
+    const base=new THREE.Mesh(
+      new THREE.CylinderGeometry(1.4,1.7,1.4,7),
+      materials.stone
+    );
+    base.position.y=.7;
+    group.add(base);
+
+    const roof=new THREE.Mesh(
+      new THREE.ConeGeometry(1.5,1.5,7),
+      materials.wood
+    );
+    roof.position.y=2.1;
+    group.add(roof);
+
+    const entrance=new THREE.Mesh(
+      new THREE.BoxGeometry(.8,1,.15),
+      materials.roof
+    );
+    entrance.position.set(0,.5,1.5);
+    group.add(entrance);
+  }
+
+  if(type==='tower') {
+    const base=new THREE.Mesh(
+      new THREE.CylinderGeometry(.9,1.1,3.8,8),
+      materials.stone
+    );
+    base.position.y=1.9;
+    group.add(base);
+
+    const roof=new THREE.Mesh(
+      new THREE.ConeGeometry(1.2,1.7,8),
+      materials.magic
+    );
+    roof.position.y=4.5;
+    group.add(roof);
+
+    const crystal=new THREE.Mesh(
+      new THREE.OctahedronGeometry(.55),
+      materials.magic
+    );
+    crystal.position.y=5.5;
+    group.add(crystal);
+    group.userData.crystal=crystal;
+  }
+
+  group.position.set(x,0,z);
+  group.traverse(o=>{
+    if(o.isMesh) {
+      o.castShadow=true;
+      o.receiveShadow=true;
+    }
+  });
+
+  scene.add(group);
+  return group;
+}
+
+// --------------------------------
+// CONSTRUÇÃO
+// --------------------------------
+
+function canAfford(type) {
+  const cost=definitions[type].cost;
+  return Object.entries(cost).every(([key,value])=>resources[key]>=value);
+}
+
+function build(type,x,z) {
+  if(!canAfford(type)) {
+    document.getElementById('status').textContent='Recursos insuficientes!';
+    return;
+  }
+
+  const cost=definitions[type].cost;
+  Object.entries(cost).forEach(([key,value])=>{
+    resources[key]-=value;
+  });
+
+  const object=makeBuilding(type,x,z);
+  buildings.push({type,x,z,object});
+
+  document.getElementById('status').textContent=
+    definitions[type].name+' construído!';
+
+  refresh();
+  save();
+}
+
+document.querySelectorAll('.build').forEach(button=>{
+  button.addEventListener('click',()=>{
+    selected=button.dataset.type;
+    document.querySelectorAll('.build').forEach(b=>b.classList.remove('active'));
+    button.classList.add('active');
+    document.getElementById('status').textContent=
+      'Selecionado: '+definitions[selected].name+'. Clica no terreno.';
+  });
+});
+
+// Raycasting
+const raycaster=new THREE.Raycaster();
+const pointer=new THREE.Vector2();
+let downPosition=null;
+
+renderer.domElement.addEventListener('pointerdown',e=>{
+  downPosition={x:e.clientX,y:e.clientY};
+});
+
+renderer.domElement.addEventListener('pointerup',e=>{
+  if(!downPosition) return;
+
+  const moved=Math.hypot(
+    e.clientX-downPosition.x,
+    e.clientY-downPosition.y
+  );
+  downPosition=null;
+
+  if(moved>5) return;
+
+  pointer.x=(e.clientX/innerWidth)*2-1;
+  pointer.y=-(e.clientY/innerHeight)*2+1;
+
+  raycaster.setFromCamera(pointer,camera);
+  const hits=raycaster.intersectObject(ground);
+
+  if(!hits.length) return;
+
+  const p=hits[0].point;
+  if(Math.abs(p.x)>35 || Math.abs(p.z)>35) return;
+
+  const occupied=buildings.some(b=>
+    Math.hypot(b.x-p.x,b.z-p.z)<3
+  );
+  if(occupied) {
+    document.getElementById('status').textContent='Espaço ocupado!';
+    return;
+  }
+
+  build(selected,Math.round(p.x*2)/2,Math.round(p.z*2)/2);
+});
+
+// --------------------------------
+// PRODUÇÃO
+// --------------------------------
+
+function getRates() {
+  const rates={gold:0,wood:0,stone:0,essence:0};
+  let population=0;
+
+  buildings.forEach(b=>{
+    const def=definitions[b.type];
+    Object.entries(def.rate).forEach(([key,value])=>{
+      rates[key]+=value;
+    });
+    population+=def.population||0;
+  });
+
+  return {rates,population};
+}
+
+function refresh() {
+  for(const key of Object.keys(resources)) {
+    document.getElementById(key).textContent=
+      Math.floor(resources[key]).toLocaleString('pt-PT');
+  }
+
+  const {rates,population}=getRates();
+
+  document.getElementById('count').textContent=buildings.length;
+  document.getElementById('population').textContent=population;
+
+  for(const key of Object.keys(rates)) {
+    document.getElementById(key+'Rate').textContent=
+      rates[key].toFixed(2);
+  }
+
+  document.querySelectorAll('.build').forEach(button=>{
+    button.disabled=!canAfford(button.dataset.type);
+  });
+}
+
+document.getElementById('collect').addEventListener('click',()=>{
+  resources.gold+=5;
+  refresh();
+  save();
+});
+
+// --------------------------------
+// SAVE E PROGRESSO OFFLINE
+// --------------------------------
+
+function save() {
+  const data={
+    resources,
+    buildings:buildings.map(({type,x,z})=>({type,x,z})),
+    time:Date.now()
+  };
+
+  localStorage.setItem('everrealm_save',JSON.stringify(data));
+}
+
+function load() {
+  const raw=localStorage.getItem('everrealm_save');
+  if(!raw) return;
+
+  try {
+    const data=JSON.parse(raw);
+    if(!data.resources || !Array.isArray(data.buildings)) return;
+
+    resources={...resources,...data.resources};
+
+    data.buildings.forEach(b=>{
+      if(!definitions[b.type] ||
+         !Number.isFinite(b.x) ||
+         !Number.isFinite(b.z)) return;
+
+      const object=makeBuilding(b.type,b.x,b.z);
+      buildings.push({...b,object});
+    });
+
+    const elapsed=Math.min(
+      Math.max(0,(Date.now()-data.time)/1000),
+      8*60*60
+    );
+
+    const {rates}=getRates();
+    Object.entries(rates).forEach(([key,value])=>{
+      resources[key]+=value*elapsed;
+    });
+
+    document.getElementById('status').textContent=
+      'Bem-vindo de volta! Produção offline recuperada.';
+  } catch(e) {
+    console.warn('Save inválido',e);
+  }
+}
+
+document.getElementById('reset').addEventListener('click',()=>{
+  if(!confirm('Apagar todo o progresso e começar novamente?')) return;
+  localStorage.removeItem('everrealm_save');
+  location.reload();
+});
+
+// --------------------------------
+// LOOP PRINCIPAL
+// --------------------------------
+
+let lastFrame=performance.now();
+let refreshTimer=0;
+
+function animate(now) {
+  requestAnimationFrame(animate);
+
+  const dt=Math.min((now-lastFrame)/1000,.1);
+  lastFrame=now;
+
+  const {rates}=getRates();
+
+  Object.entries(rates).forEach(([key,value])=>{
+    resources[key]+=value*dt;
+  });
+
+  // Magical crystal animation
+  buildings.forEach(b=>{
+    if(b.type==='tower') {
+      b.object.userData.crystal.rotation.y+=dt;
+      b.object.userData.crystal.rotation.x+=dt*.5;
+    }
+  });
+
+  controls.update();
+  renderer.render(scene,camera);
+
+  refreshTimer+=dt;
+  if(refreshTimer>.5) {
+    refresh();
+    refreshTimer=0;
+  }
+}
+
+load();
+refresh();
+save();
+
+setInterval(save,10000);
+window.addEventListener('beforeunload',save);
+
+requestAnimationFrame(animate);
+
+window.addEventListener('resize',()=>{
+  camera.aspect=innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+});
+</script>
+</body>
+</html>
